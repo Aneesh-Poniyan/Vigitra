@@ -1,8 +1,7 @@
 """
-IntrusionX - Live Attack Simulator
+Vigitra - Live Attack Simulator
 Generates realistic DNS traffic in real-time, processes each query
 through the ML models, and writes results to SQLite.
-Run this in the background during hackathon demo.
 """
 
 import sqlite3
@@ -104,7 +103,7 @@ def process_query(domain, client_ip):
 def run_simulator():
     """Main simulation loop. Generates mixed traffic continuously."""
     print("\n" + "="*60)
-    print("  IntrusionX Attack Simulator - LIVE")
+    print("  Vigitra Attack Simulator - LIVE")
     print("  Press Ctrl+C to stop")
     print("="*60 + "\n")
     

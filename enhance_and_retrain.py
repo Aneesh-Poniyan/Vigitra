@@ -1,5 +1,5 @@
 """
-IntrusionX - Enhanced Dataset Ingestion & Model Retraining Pipeline
+Vigitra - Enhanced Dataset Ingestion & Model Retraining Pipeline
 enhance_and_retrain.py
 
 Downloads real-world threat intelligence from multiple sources:
@@ -77,7 +77,7 @@ def ingest_openphish(conn, limit=3000):
     print("\n  [OpenPhish] Downloading live phishing feed...")
     url = "https://openphish.com/feed.txt"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=20, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         c = conn.cursor()
@@ -111,7 +111,7 @@ def ingest_phishtank_like(conn, limit=2000):
     # PhishStats API — recent phishing URLs
     url = "https://phishstats.info/phish_score.csv"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=30, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         c = conn.cursor()
@@ -147,7 +147,7 @@ def ingest_urlhaus(conn, limit=3000):
     print("\n  [URLhaus] Downloading malware URL feed...")
     url = "https://urlhaus.abuse.ch/downloads/csv_recent/"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=30, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         c = conn.cursor()
@@ -188,7 +188,7 @@ def ingest_netlab_dga(conn, limit=5000):
     # Use the DGA archive feed
     url = "https://data.netlab.360.com/feeds/dga/dga.txt"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=30, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         c = conn.cursor()
@@ -226,7 +226,7 @@ def ingest_bambenek_dga(conn, limit=3000):
     print("\n  [Bambenek] Downloading DGA IoC feed...")
     url = "https://osint.bambenekconsulting.com/feeds/dga-feed.txt"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=20, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         c = conn.cursor()
@@ -262,7 +262,7 @@ def ingest_majestic_legit(conn, limit=5000):
     print("\n  [Majestic] Downloading top legitimate domains...")
     url = "https://downloads.majestic.com/majestic_million.csv"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "IntrusionX/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Vigitra/2.0"})
         response = urllib.request.urlopen(req, timeout=30, context=ctx)
         data = response.read().decode("utf-8", errors="ignore")
         reader = csv.reader(io.StringIO(data))
@@ -712,7 +712,7 @@ def main():
 
     print()
     print("═" * 65)
-    print("  IntrusionX — Enhanced Data Ingestion & Retraining Pipeline")
+    print("  Vigitra — Enhanced Data Ingestion & Retraining Pipeline")
     print("═" * 65)
     print()
 

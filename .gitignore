@@ -1,22 +1,28 @@
-
-# Security & Environments
+# Security & Private Credentials
 .env
-.env.local
+.env.*
+!.env.example
 
-# Python Cache
+# Python Cache & Virtual Environments
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
+*.log
+.venv/
+venv/
+env/
+.ruff_cache/
 
-# Models
-# (Uncomment the line below if you don't want to track the heavy ML models in git)
-# models/*.pkl
-
-# GSD Local State
-.gsd/STATE.md
-.gsd/JOURNAL.md
-.gsd/TODO.md
-
-# Temporary and scratch files
+# Agent & IDE Local Workspace Cache
+.agent/
+.agents/
+.gemini/
+.claude/
+.claude-flow/
+.swarm/
+scratch/
 scratch_*/
+
+# OS Generated Files
+.DS_Store
+Thumbs.db

@@ -1,5 +1,5 @@
 """
-IntrusionX - Flask Backend API Server
+Vigitra - Flask Backend API Server
 Enterprise-grade routes serving the SIEM dashboard.
 """
 
@@ -136,6 +136,9 @@ def init_db():
         )
         c.execute(
             "CREATE INDEX IF NOT EXISTS idx_queries_ts ON dns_queries (timestamp)"
+        )
+        c.execute(
+            "CREATE INDEX IF NOT EXISTS idx_queries_threat_blocked ON dns_queries (threat_type, blocked)"
         )
         c.execute(
             "CREATE INDEX IF NOT EXISTS idx_blocklist_domain ON static_blocklist (domain)"
@@ -329,10 +332,13 @@ openai_client = None
 try:
     import google.generativeai as genai
 
-    GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY")
-    genai.configure(api_key=GEMINI_API_KEY)
-    gemini_model = genai.GenerativeModel("gemini-1.5-flash")
-    print("[+] Gemini API configured explicitly")
+    GEMINI_KEY = os.getenv("GEMINI_API_KEY")
+    if GEMINI_KEY:
+        genai.configure(api_key=GEMINI_KEY)
+        gemini_model = genai.GenerativeModel("gemini-1.5-flash")
+        print("[+] Gemini API configured explicitly")
+    else:
+        print("[-] Gemini API key missing in .env")
 except Exception as e:
     print(f"[-] Gemini init failed: {e}")
 
@@ -590,39 +596,61 @@ def api_clients():
     return api_response(data=[dict(r) for r in rows])
 
 
+_summary_cache = {"data": None, "time": 0}
+
 @app.route("/api/summary")
 def api_summary():
-    """Consolidated dashboard summary to improve performance and reduce requests."""
+    """Consolidated dashboard summary with 2s caching for maximum performance."""
+    global _summary_cache
+    now = __import__("time").time()
+    if _summary_cache["data"] and (now - _summary_cache["time"] < 2.0):
+        return api_response(data=_summary_cache["data"])
+
     conn = get_db()
     if not conn:
         return api_response(error="Database Error", status=500)
     
     c = conn.cursor()
     
-    # 1. Stats aggregation
-    total = c.execute("SELECT COUNT(*) FROM dns_queries").fetchone()[0]
-    blocked = c.execute("SELECT COUNT(*) FROM dns_queries WHERE blocked = 1").fetchone()[0]
-    dga = c.execute("SELECT COUNT(*) FROM dns_queries WHERE threat_type = 'DGA'").fetchone()[0]
-    tunnel = c.execute("SELECT COUNT(*) FROM dns_queries WHERE threat_type = 'Tunneling'").fetchone()[0]
-    phishing = c.execute("SELECT COUNT(*) FROM dns_queries WHERE threat_type = 'Phishing'").fetchone()[0]
-    bl = c.execute("SELECT COUNT(*) FROM dns_queries WHERE threat_type = 'Blocklist'").fetchone()[0]
-    try:
-        blocklist_size = c.execute("SELECT COUNT(*) FROM static_blocklist").fetchone()[0]
-    except:
-        blocklist_size = 0
+    # 1. Consolidated Stats Aggregation (single query)
+    counts = c.execute("""
+        SELECT threat_type, blocked, COUNT(*) 
+        FROM dns_queries 
+        GROUP BY threat_type, blocked
+    """).fetchall()
+    
+    stats = {
+        "total": 0, "blocked": 0, "dga": 0, "tunnel": 0, 
+        "phishing": 0, "blocklist_hits": 0, "blocklist_size": 0
+    }
+    
+    for row in counts:
+        tt, is_blocked, count = row[0], row[1], row[2]
+        stats["total"] += count
+        if is_blocked:
+            stats["blocked"] += count
+            if tt == "DGA": stats["dga"] += count
+            elif tt == "Tunneling": stats["tunnel"] += count
+            elif tt == "Phishing": stats["phishing"] += count
+            elif tt == "Blocklist": stats["blocklist_hits"] += count
 
-    # 2. Timeline (last 30 intervals)
+    try:
+        stats["blocklist_size"] = c.execute("SELECT COUNT(*) FROM static_blocklist").fetchone()[0]
+    except:
+        pass
+
+    # 2. Optimized Timeline (last 30 intervals using recent limit)
     timeline = c.execute("""
         SELECT strftime('%H:%M', timestamp) as t,
                COUNT(*) as total,
                SUM(CASE WHEN blocked THEN 1 ELSE 0 END) as blocked
-        FROM dns_queries
-        GROUP BY strftime('%Y-%m-%d %H:%M', timestamp)
-        ORDER BY timestamp DESC LIMIT 30
+        FROM (SELECT * FROM dns_queries ORDER BY id DESC LIMIT 5000)
+        GROUP BY t
+        ORDER BY t DESC LIMIT 30
     """).fetchall()
     
     # 3. Last 50 queries
-    queries = c.execute("SELECT * FROM dns_queries ORDER BY timestamp DESC LIMIT 50").fetchall()
+    queries = c.execute("SELECT * FROM dns_queries ORDER BY id DESC LIMIT 50").fetchall()
     
     # 4. Top clients
     clients = c.execute("""
@@ -633,25 +661,20 @@ def api_summary():
     """).fetchall()
     
     # 5. Newest alerts (last 10)
-    alerts = c.execute("SELECT * FROM alerts ORDER BY timestamp DESC LIMIT 10").fetchall()
+    alerts = c.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT 10").fetchall()
     
     conn.close()
 
-    return api_response(data={
-        "stats": {
-            "total": total,
-            "blocked": blocked,
-            "dga": dga,
-            "tunnel": tunnel,
-            "phishing": phishing,
-            "blocklist_hits": bl,
-            "blocklist_size": blocklist_size
-        },
+    result = {
+        "stats": stats,
         "timeline": [dict(r) for r in reversed(timeline)],
         "queries": [dict(r) for r in queries],
         "clients": [dict(r) for r in clients],
         "alerts": [dict(r) for r in alerts]
-    })
+    }
+    
+    _summary_cache = {"data": result, "time": now}
+    return api_response(data=result)
 
 
 @app.route("/api/timeline")
@@ -759,7 +782,7 @@ def analyze_domain():
             raise Exception("No key")
     except Exception:
         ai_responses["Gemini"] = (
-            f"[{risk}] Domain '{raw}' scores {score}/100 on the IntrusionX threat model. "
+            f"[{risk}] Domain '{raw}' scores {score}/100 on the Vigitra threat model. "
             + (
                 f"DGA characteristics detected with {dga_prob * 100:.1f}% probability, consistent with algorithmic domain generation. "
                 if dga_prob > 0.4
@@ -808,7 +831,7 @@ def analyze_domain():
 
     base64_flag = "Base64" in reason
     ai_responses["Claude"] = (
-        f"[{risk}] Comprehensive IntrusionX analysis: {reason}. "
+        f"[{risk}] Comprehensive Vigitra analysis: {reason}. "
         f"The weighted threat score of {score}/100 was computed from "
         f"DGA={contributions.get('dga_probability', 0):.1f}pts, "
         f"Anomaly={contributions.get('anomaly_score', 0):.1f}pts, "

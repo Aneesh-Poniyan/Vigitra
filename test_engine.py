@@ -1,5 +1,5 @@
 """
-IntrusionX - Test Script
+Vigitra - Test Script
 test_engine.py
 
 Runs a comprehensive evaluation of the full threat engine
@@ -39,7 +39,7 @@ SEPARATOR = "-" * 100
 
 def run_tests():
     print("\n" + "=" * 100)
-    print("  IntrusionX - Full Threat Engine Test Suite")
+    print("  Vigitra - Full Threat Engine Test Suite")
     print("=" * 100)
 
     from threat_engine import get_engine

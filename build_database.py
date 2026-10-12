@@ -5,7 +5,7 @@ if _os.name == 'nt':
     sys.stderr.reconfigure(encoding='utf-8')
 
 """
-IntrusionX - Complete Database Builder
+Vigitra - Complete Database Builder
 build_database.py
 
 Self-contained script to generate the full dns_filter.db database.
@@ -634,7 +634,7 @@ def populate_blocklist(conn):
     for domain in BLOCKLIST_DOMAINS:
         try:
             c.execute('INSERT OR IGNORE INTO static_blocklist (domain, category, source) VALUES (?, ?, ?)',
-                      (domain.lower(), 'Malware/Ads', 'IntrusionX-Curated'))
+                      (domain.lower(), 'Malware/Ads', 'Vigitra-Curated'))
             count += 1
         except:
             pass
@@ -642,7 +642,7 @@ def populate_blocklist(conn):
     for domain in PHISHING_DOMAINS:
         try:
             c.execute('INSERT OR IGNORE INTO static_blocklist (domain, category, source) VALUES (?, ?, ?)',
-                      (domain.lower(), 'Phishing', 'IntrusionX-Curated'))
+                      (domain.lower(), 'Phishing', 'Vigitra-Curated'))
             count += 1
         except:
             pass
@@ -650,7 +650,7 @@ def populate_blocklist(conn):
     for domain in TUNNELING_DOMAINS:
         try:
             c.execute('INSERT OR IGNORE INTO static_blocklist (domain, category, source) VALUES (?, ?, ?)',
-                      (domain.lower(), 'Tunneling/C2', 'IntrusionX-Curated'))
+                      (domain.lower(), 'Tunneling/C2', 'Vigitra-Curated'))
             count += 1
         except:
             pass
@@ -670,7 +670,7 @@ def populate_blocklist(conn):
         domain = f"{prefix}-{base}{num}.{tld}"
         try:
             c.execute('INSERT OR IGNORE INTO static_blocklist (domain, category, source) VALUES (?, ?, ?)',
-                      (domain, 'Ads/Tracking', 'IntrusionX-Generated'))
+                      (domain, 'Ads/Tracking', 'Vigitra-Generated'))
             count += 1
         except:
             pass
@@ -701,7 +701,7 @@ def populate_whitelist(conn):
 def main():
     print()
     print("═" * 60)
-    print("  IntrusionX — Complete Database Builder")
+    print("  Vigitra — Complete Database Builder")
     print("  Generates dns_filter.db for model training & dashboard")
     print("═" * 60)
     print()

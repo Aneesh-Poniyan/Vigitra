@@ -30,8 +30,13 @@ const apiHeaders = { 'X-Vigitra-Key': API_KEY, 'Content-Type': 'application/json
 document.addEventListener('DOMContentLoaded', () => {
     initTimelineChart();
     initEngineChart();
-    poll();
-    setInterval(poll, 2000);
+    
+    // Use recursive setTimeout to avoid overlapping requests
+    async function startPolling() {
+        await poll();
+        setTimeout(startPolling, 2000);
+    }
+    startPolling();
 
     setInterval(() => {
         const el = document.getElementById('uptime-val');

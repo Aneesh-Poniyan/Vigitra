@@ -1,5 +1,5 @@
 """
-IntrusionX - Enterprise Dataset Ingestion Pipeline
+Vigitra - Enterprise Dataset Ingestion Pipeline
 Downloads real-world domain intelligence from multiple sources:
   1. Tranco Top 1M (legitimate domains baseline)
   2. StevenBlack unified hosts (malware/ads blocklist)

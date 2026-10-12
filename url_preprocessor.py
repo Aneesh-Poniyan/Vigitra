@@ -1,5 +1,5 @@
 """
-IntrusionX - URL Preprocessor Module
+Vigitra - URL Preprocessor Module
 url_preprocessor.py
 
 Handles URL unmasking, redirect detection, and URL masking techniques

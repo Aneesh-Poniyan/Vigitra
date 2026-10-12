@@ -1,3 +1,6 @@
+import warnings
+warnings.filterwarnings("ignore")
+
 import numpy as np
 import joblib
 import os
@@ -49,11 +52,12 @@ class ThreatEngine:
         )
         self.upstream_cache = {}  # For future threat intelligence
         self.static_blocklist = set()
+        self.whitelist = set()
         self.refresh_blocklist()
         print("[ThreatEngine] Models loaded successfully")
 
     def refresh_blocklist(self):
-        """Loads static blocklisted domains into an O(1) in-memory lookup set."""
+        """Loads static blocklisted domains and whitelist into O(1) in-memory lookup sets."""
         try:
             import sqlite3
 
@@ -68,9 +72,42 @@ class ThreatEngine:
                 )
             except sqlite3.OperationalError:
                 pass  # Table might not exist yet
+            try:
+                c.execute("SELECT domain FROM whitelist")
+                self.whitelist = {row[0].lower() for row in c.fetchall()}
+                core_safe = {
+                    "google.com",
+                    "github.com",
+                    "microsoft.com",
+                    "microsoftonline.com",
+                    "apple.com",
+                    "amazon.com",
+                    "wikipedia.org",
+                    "stackoverflow.com",
+                    "cloudflare.com",
+                    "mozilla.org",
+                    "python.org",
+                    "npmjs.com",
+                }
+                self.whitelist.update(core_safe)
+                print(
+                    f"[ThreatEngine] Loaded {len(self.whitelist)} domains into whitelist."
+                )
+            except sqlite3.OperationalError:
+                pass
             conn.close()
         except Exception as e:
-            print(f"[ThreatEngine] Failed to load static blocklist: {e}")
+            print(f"[ThreatEngine] Failed to load lists: {e}")
+
+    def is_whitelisted(self, domain_lower: str) -> bool:
+        if domain_lower in self.whitelist:
+            return True
+        parts = domain_lower.split(".")
+        for i in range(1, len(parts)):
+            parent = ".".join(parts[i:])
+            if parent in self.whitelist:
+                return True
+        return False
 
     def feed_upstream_response(self, domain: str, ips: list, ttl: int):
         """Store upstream DNS response data for threat intelligence."""
@@ -80,9 +117,37 @@ class ThreatEngine:
     def analyze(
         self, domain: str, client_ip: str = "0.0.0.0", is_https: bool = True
     ) -> dict:
+        t0 = time.perf_counter()
         try:
             domain_lower = domain.lower()
+            if self.is_whitelisted(domain_lower):
+                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+                return {
+                    "original_input": domain,
+                    "analyzed_domain": domain,
+                    "score": 0,
+                    "threat_type": "CLEAN",
+                    "reason": "Whitelisted domain",
+                    "blocked": False,
+                    "dga_prob": 0.0,
+                    "tunnel_score": 0.0,
+                    "entropy": 0.0,
+                    "in_static_blocklist": False,
+                    "lookalike": None,
+                    "lookalike_similarity": 0,
+                    "tld_risk": 0.0,
+                    "latency_ms": latency_ms,
+                    "contributions": {
+                        "dga_probability": 0.0,
+                        "anomaly_score": 0.0,
+                        "entropy_score": 0.0,
+                        "lookalike_score": 0.0,
+                        "whitelist": 0.0,
+                    },
+                }
+
             if domain_lower in self.static_blocklist:
+                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
                 return {
                     "original_input": domain,
                     "analyzed_domain": domain,
@@ -97,6 +162,14 @@ class ThreatEngine:
                     "lookalike": None,
                     "lookalike_similarity": 0,
                     "tld_risk": 1.0,
+                    "latency_ms": latency_ms,
+                    "contributions": {
+                        "dga_probability": 0.0,
+                        "anomaly_score": 0.0,
+                        "entropy_score": 0.0,
+                        "lookalike_score": 0.0,
+                        "threat_intel": 100.0,
+                    },
                 }
 
             features = extract_features(domain)
@@ -108,13 +181,17 @@ class ThreatEngine:
 
             # weighted threat score
             score = (
-                dga_prob * 40
+                dga_prob * 45
                 + tunnel_prob * 20
                 + features[6] * 15  # entropy
                 + features[11] * 10  # lookalike
                 + features[9] * 10  # tld_risk
                 + features[15] * 5  # jaro_winkler
             )
+            if dga_prob > 0.70:
+                score += 15
+            elif dga_prob > 0.55:
+                score += 10
 
             # keyword boost
             domain_lower = domain.lower()
@@ -175,6 +252,15 @@ class ThreatEngine:
             if not reasons:
                 reasons.append("No threats detected")
 
+            latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+            contributions = {
+                "dga_probability": round(dga_prob * 40, 2),
+                "anomaly_score": round(tunnel_prob * 20, 2),
+                "entropy_score": round(features[6] * 15, 2),
+                "lookalike_score": round(features[11] * 10, 2),
+                "tld_risk": round(features[9] * 10, 2),
+            }
+
             return {
                 "original_input": domain,
                 "analyzed_domain": domain,
@@ -189,9 +275,12 @@ class ThreatEngine:
                 "lookalike": "Yes" if features[11] > 0.5 else None,
                 "lookalike_similarity": features[11],
                 "tld_risk": features[9],
+                "latency_ms": latency_ms,
+                "contributions": contributions,
             }
 
         except Exception as e:
+            latency_ms = round((time.perf_counter() - t0) * 1000, 2) if "t0" in locals() else 0.0
             return {
                 "original_input": domain,
                 "analyzed_domain": domain,
@@ -205,6 +294,8 @@ class ThreatEngine:
                 "lookalike": None,
                 "lookalike_similarity": 0,
                 "tld_risk": 0,
+                "latency_ms": latency_ms,
+                "contributions": {},
             }
 
 

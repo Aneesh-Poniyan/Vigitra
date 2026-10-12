@@ -1,8 +1,17 @@
+import sys
+import os
 import socket
 import threading
 import datetime
 from datetime import timezone
 import sqlite3
+
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 try:
     from dnslib import DNSRecord, DNSHeader, RR, A, QTYPE
@@ -14,10 +23,35 @@ from threat_engine import get_engine
 
 BIND_IP = "0.0.0.0"
 BIND_PORT = 5054  # Change to 53 for production, but needs admin rights on Windows
-UPSTREAM_DNS = "8.8.8.8"
 UPSTREAM_PORT = 53
 SINKHOLE_IP = "0.0.0.0"
 DB_FILE = "dns_filter.db"
+
+def get_upstream_dns_servers():
+    import os
+    env_dns = os.getenv("VIGITRA_UPSTREAM_DNS")
+    if env_dns:
+        return [s.strip() for s in env_dns.split(",") if s.strip()]
+    servers = []
+    if os.name == "nt":
+        try:
+            import subprocess
+            out = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command", "Get-DnsClientServerAddress -AddressFamily IPv4 | Select-Object -ExpandProperty ServerAddresses"],
+                text=True, timeout=2
+            )
+            for line in out.strip().splitlines():
+                ip = line.strip()
+                if ip and ip not in servers:
+                    servers.append(ip)
+        except Exception:
+            pass
+    if not servers:
+        servers = ["172.16.10.15", "1.1.1.1", "8.8.8.8"]
+    return servers
+
+UPSTREAM_SERVERS = get_upstream_dns_servers()
+UPSTREAM_DNS = UPSTREAM_SERVERS[0] if UPSTREAM_SERVERS else "1.1.1.1"
 
 engine = get_engine()
 
@@ -107,18 +141,19 @@ def persist_query(domain, client_ip, result):
 
 def resolve_upstream(request: DNSRecord) -> DNSRecord:
     """Forward the query to upstream DNS and return the response."""
-    try:
-        upstream_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        upstream_socket.settimeout(2.0)
-        upstream_socket.sendto(request.pack(), (UPSTREAM_DNS, UPSTREAM_PORT))
-        data, _ = upstream_socket.recvfrom(4096)
-        upstream_socket.close()
-        return DNSRecord.parse(data)
-    except Exception as e:
-        print(f"[DNS] Upstream resolution failed: {e}")
-        reply = request.reply()
-        reply.header.rcode = 2
-        return reply
+    for upstream in UPSTREAM_SERVERS:
+        try:
+            upstream_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            upstream_socket.settimeout(1.5)
+            upstream_socket.sendto(request.pack(), (upstream, UPSTREAM_PORT))
+            data, _ = upstream_socket.recvfrom(4096)
+            upstream_socket.close()
+            return DNSRecord.parse(data)
+        except Exception:
+            continue
+    reply = request.reply()
+    reply.header.rcode = 2  # SERVFAIL
+    return reply
 
 
 def handle_udp_query(data, addr, sock):
@@ -158,7 +193,7 @@ def handle_udp_query(data, addr, sock):
 
             if result["blocked"]:
                 print(
-                    f"      └── [BLOCKED] Score: {result['score']:.1f} ({result['threat_type']})"
+                    f"      |--> [BLOCKED] Score: {result['score']:.1f} ({result['threat_type']})"
                 )
                 reply = request.reply()
                 if request.q.qtype == QTYPE.A:
@@ -168,7 +203,7 @@ def handle_udp_query(data, addr, sock):
                 sock.sendto(reply.pack(), addr)
                 return
         else:
-            print(f"      └── [PASS] Unhandled QTYPE {QTYPE[request.q.qtype]}")
+            print(f"      |--> [PASS] Unhandled QTYPE {QTYPE[request.q.qtype]}")
 
         upstream_reply = resolve_upstream(request)
 
@@ -192,7 +227,7 @@ def handle_udp_query(data, addr, sock):
 
 def run_dns_server():
     print("=" * 60)
-    print(f"  IntrusionX Live DNS Proxy Server")
+    print(f"  Vigitra Live DNS Proxy Server")
     print(f"  Listening on UDP {BIND_IP}:{BIND_PORT}")
     print(f"  Upstream DNS: {UPSTREAM_DNS}:{UPSTREAM_PORT}")
     print("=" * 60)
