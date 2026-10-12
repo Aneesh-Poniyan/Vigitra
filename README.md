@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Aneesh-Poniyan/Vigitra/main/docs/screenshots/dashboard.png" onerror="this.src='docs/screenshots/dashboard.png'" width="100%">
+  <img src="https://raw.githubusercontent.com/Aneesh-Poniyan/Vigitra/main/docs/screenshots/dashboard.png" onerror="this.src='docs/screenshots/dashboard.png'" alt="Vigitra Banner" width="100%">
 </p>
 
 <h1 align="center">Vigitra — Autonomous DNS Threat Intelligence & SIEM</h1>
